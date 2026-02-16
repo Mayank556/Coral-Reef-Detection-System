@@ -1,0 +1,19 @@
+# DATASETS
+Dataset/
+Merged_Coral_Dataset/
+
+# PYTHON CACHE
+__pycache__/
+*.pyc
+
+# TRAINING OUTPUTS
+outputs/
+runs/
+checkpoints/
+
+# NOTEBOOK CHECKPOINTS
+.ipynb_checkpoints/
+
+# ENV FILES
+venv/
+.env
