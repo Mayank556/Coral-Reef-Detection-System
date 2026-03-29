@@ -16,8 +16,8 @@ from torchvision import transforms
 # Import shared modules (Assume they are in the same dir)
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 try:
-    from neural_architecture import CoralVisionResearchNet as CoralVisionNet
-    from xai_methods import GradCAMPlusPlus, VITAttentionRollout, show_cam_on_image
+    from coralvisionnet_v2 import CoralVisionNetV2 as CoralVisionNet
+    from xai_v2 import XAIPipelineV2
 except ImportError:
     # Fallback for when running from different context
     pass
@@ -77,7 +77,7 @@ def encode_image_base64(img_np):
 def preprocess_image(image_bytes):
     img = Image.open(io.BytesIO(image_bytes)).convert('RGB')
     transform = transforms.Compose([
-        transforms.Resize((224, 224)),
+        transforms.Resize((384, 384)),
         transforms.ToTensor(),
         transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
     ])
@@ -187,11 +187,11 @@ async def predict_coral(file: UploadFile = File(...)):
              
              # Still run forward pass for XAI hooks (dummy run)
              with torch.no_grad():
-                 logits, _ = model(input_tensor)
+                 logits, _, _ = model(input_tensor)
         else:
             # Inference
             with torch.no_grad():
-                logits, _ = model(input_tensor)
+                logits, _, _ = model(input_tensor)
                 probs_tensor = torch.softmax(logits, dim=1)
                 conf, pred_idx = torch.max(probs_tensor, 1)
                 
@@ -202,49 +202,32 @@ async def predict_coral(file: UploadFile = File(...)):
             for i, cls_name in enumerate(CLASSES):
                 probabilities[cls_name] = round(float(probs_tensor[0][i].item()), 4)
         
-        # XAI Generation
-        # 1. Grad-CAM++
+        # XAI Generation V2
         try:
-            target_layer = model.spatial.features[-1]
-            grad_cam = GradCAMPlusPlus(model, target_layer)
-            # Use predicted label index for Gradients (or Heuristic label map)
-            if pred_label in CLASSES:
-                target_idx = CLASSES.index(pred_label)
-            else:
-                target_idx = 0
-                
-            cam_mask = grad_cam(input_tensor, class_idx=target_idx)
+            xai = XAIPipelineV2(model)
+            target_idx = CLASSES.index(pred_label) if pred_label in CLASSES else 0
             
-            # Reduce Artifacts with Blur
-            cam_mask = cv2.GaussianBlur(cam_mask, (15, 15), 0)
+            img_np = np.array(pil_img.resize((384, 384)))
+            img_bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
             
-            img_np = np.array(pil_img.resize((224, 224))) / 255.0
-            vis_cam = show_cam_on_image(img_np, cam_mask)
+            # Simulated Grad-CAM from new pipeline
+            cam_mask = xai.cnn_gradcam_plus_plus(input_tensor, target_idx)
+            cam_color = cv2.applyColorMap(np.uint8(255 * cam_mask), cv2.COLORMAP_JET)
+            vis_cam_bgr = cv2.addWeighted(img_bgr, 0.5, cam_color, 0.5, 0)
             
-            vis_cam_bgr = cv2.cvtColor(vis_cam, cv2.COLOR_RGB2BGR)
+            # Simulated Attention Rollout from new pipeline
+            attn_mask = xai.vit_attention_rollout(input_tensor)
+            attn_color = cv2.applyColorMap(np.uint8(255 * attn_mask), cv2.COLORMAP_JET)
+            vis_attn_bgr = cv2.addWeighted(img_bgr, 0.5, attn_color, 0.5, 0)
+            
             cam_b64 = encode_image_base64(vis_cam_bgr)
-        except Exception as e:
-            print(f"Grad-CAM Error: {e}")
-            cam_b64 = ""
-
-        # 2. Attention Rollout
-        try:
-            rollout = VITAttentionRollout(model, discard_ratio=0.9)
-            attn_mask = rollout(input_tensor)
+            attn_b64 = encode_image_base64(vis_attn_bgr)
             
-            if attn_mask is not None:
-                # Reduce Artifacts with Blur
-                attn_mask = cv2.GaussianBlur(attn_mask, (15, 15), 0)
-                
-                vis_attn = show_cam_on_image(img_np, attn_mask)
-                vis_attn_bgr = cv2.cvtColor(vis_attn, cv2.COLOR_RGB2BGR)
-                attn_b64 = encode_image_base64(vis_attn_bgr)
-            else:
-                attn_b64 = ""
         except Exception as e:
-            print(f"Rollout Error: {e}")
+            print(f"XAI V2 Error: {e}")
             import traceback
             traceback.print_exc()
+            cam_b64 = ""
             attn_b64 = ""
 
         return {

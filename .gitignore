@@ -1,6 +1,7 @@
 # DATASETS
 Dataset/
 Merged_Coral_Dataset/
+Clean_Coral_Dataset/
 
 # PYTHON CACHE
 __pycache__/
@@ -10,10 +11,17 @@ __pycache__/
 outputs/
 runs/
 checkpoints/
+trained_models/
+feature_cache/
 
 # NOTEBOOK CHECKPOINTS
 .ipynb_checkpoints/
 
 # ENV FILES
 venv/
+coral_gpu_env/
 .env
+
+# OUTPUT ARTIFACTS
+output/
+op/

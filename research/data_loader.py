@@ -7,6 +7,11 @@ from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
 from sklearn.model_selection import StratifiedKFold
 
+import sys
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'backend')))
+from underwater_restoration import restore_image
+
+
 class CoralResearchDataset(Dataset):
     """
     Research-Grade Dataset Class.
@@ -42,6 +47,10 @@ class CoralResearchDataset(Dataset):
         
         # Load RGB
         img_pil = Image.open(img_path).convert("RGB")
+        
+        # Apply Automatic Underwater Restoration Pipeline
+        img_pil = restore_image(img_pil)
+
         
         # Augmentations (Simulating Research Conditions)
         if self.augment:
