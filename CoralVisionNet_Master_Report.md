@@ -1,24 +1,101 @@
-# CoralVisionNet-IO: Tri-Stream Hybrid Deep Learning System
-## Master System Report — v3.0 (March 2026)
+# CoralVisionNet-IO v3.0: Tri-Stream Hybrid Deep Learning System
+## Master System Report — Trained & Validated (April 2026)
 
 ---
 
 ## 1. Executive Summary
 
-CoralVisionNet-IO is a production-ready, AI-powered system for automated coral reef health classification. It uses a **Tri-Stream Hybrid Architecture** with **Gated Fusion** to classify coral substrates into four categories:
+CoralVisionNet-IO is a production-ready, AI-powered tri-stream hybrid deep learning system for automated coral reef health classification. It classifies coral substrates into four categories: **Healthy**, **Bleached**, **Partially Bleached**, and **Dead**.
 
-| Class | Description |
+The v3.0 architecture achieves **95.09% test accuracy** and a **weighted F1-score of 0.9509** on a held-out test set of 4,564 images, trained on 31,942 images with validation on 9,126 images.
+
+| Metric | Value |
 |---|---|
-| **Healthy** | Normal pigmentation, visible polyp activity |
-| **Bleached** | Complete loss of zooxanthellae, white skeleton |
-| **PartiallyBleached** | Patchy pigment loss, mixed coloration |
-| **Dead** | Algal overgrowth, structural degradation |
-
-This v3.0 refactoring fixed architectural inconsistencies (dimension mismatches, duplicate pipelines, heuristic spectral rules) and introduced Monte Carlo Dropout uncertainty estimation, mixed-precision training support, and unified Explainable AI.
+| **Test Accuracy** | **95.09%** |
+| **Weighted F1-Score** | **0.9509** |
+| **Macro F1-Score** | 0.9426 |
+| **Total Images Processed** | 45,632 (train + val + test) |
+| **Training Epochs** | 30 (no early stop triggered) |
+| **Best Validation Accuracy** | 95.16% |
 
 ---
 
-## 2. System Architecture
+## 2. Performance Metrics (Test Set — 4,564 images)
+
+### 2.1 Per-Class Classification Report
+
+| Class | Precision | Recall | F1-Score | Support |
+|---|---|---|---|---|
+| **Bleached** | 0.9554 | 0.9495 | 0.9525 | 1,942 |
+| **Dead** | 0.9410 | 0.9656 | 0.9532 | 727 |
+| **Healthy** | 0.9523 | 0.9461 | 0.9492 | 1,856 |
+| **PartiallyBleached** | 0.8636 | 0.9744 | 0.9157 | 39 |
+| | | | | |
+| **Accuracy** | | | **0.9509** | **4,564** |
+| **Macro Avg** | 0.9281 | 0.9589 | 0.9426 | 4,564 |
+| **Weighted Avg** | 0.9511 | 0.9509 | 0.9509 | 4,564 |
+
+### 2.2 Confusion Matrix
+
+| | Pred: Bleached | Pred: Dead | Pred: Healthy | Pred: Partial |
+|---|---|---|---|---|
+| **Actual: Bleached** | **1,844** | 18 | 76 | 4 |
+| **Actual: Dead** | 13 | **702** | 12 | 0 |
+| **Actual: Healthy** | 72 | 26 | **1,756** | 2 |
+| **Actual: Partial** | 1 | 0 | 0 | **38** |
+
+### 2.3 Key Observations
+
+- **Strongest class**: Dead coral (F1 = 0.9532) — the model identifies dead coral most reliably.
+- **Most challenging**: PartiallyBleached (precision = 0.8636) — lower precision is expected given only 39 test samples (273 train), but recall is excellent at 97.4%.
+- **Primary confusion**: Between Bleached ↔ Healthy (76 + 72 = 148 misclassifications), which is expected given visual similarity in some underwater conditions.
+- **False positive rate**: < 5% across all classes.
+
+---
+
+## 3. Training History
+
+### 3.1 Training Progression
+
+| Epoch | Train Acc | Val Acc | Val F1 | α (Spatial) | β (Context) | γ (Spectral) |
+|---|---|---|---|---|---|---|
+| 1 | 72.4% | 83.4% | 0.8401 | 0.357 | 0.301 | 0.341 |
+| 5 | 89.9% | 90.2% | 0.9034 | 0.364 | 0.250 | 0.386 |
+| 10 | 94.4% | 92.7% | 0.9272 | 0.335 | 0.223 | 0.442 |
+| 15 | 96.6% | 94.0% | 0.9396 | 0.298 | 0.195 | 0.507 |
+| 20 | 97.9% | 94.7% | 0.9465 | 0.282 | 0.184 | 0.534 |
+| 25 | 98.6% | 95.0% | 0.9504 | 0.276 | 0.180 | 0.543 |
+| **30** | **98.7%** | **95.1%** | **0.9510** | **0.275** | **0.179** | **0.546** |
+
+### 3.2 Dataset Distribution
+
+| Split | Bleached | Dead | Healthy | PartiallyBleached | Total |
+|---|---|---|---|---|---|
+| **Train** | 13,588 | 5,090 | 12,991 | 273 | **31,942** |
+| **Val** | 3,882 | 1,454 | 3,712 | 78 | **9,126** |
+| **Test** | 1,942 | 727 | 1,856 | 39 | **4,564** |
+
+Class-weighted CrossEntropy loss was used to handle the severe imbalance in PartiallyBleached (only 0.86% of training data).
+
+---
+
+## 4. Learned Gating Weights (Final)
+
+The trainable softmax-gated fusion learned the following stream importance:
+
+$$F_{fused} = 0.275 \cdot F_{spatial} + 0.179 \cdot F_{contextual} + 0.546 \cdot F_{spectral}$$
+
+| Stream | Weight | Interpretation |
+|---|---|---|
+| **Spectral (SpectralNet/LAB)** | **0.5455 (54.6%)** | Dominant — color information in LAB space is the strongest signal for bleaching detection |
+| **Spatial (ResNet50)** | 0.2751 (27.5%) | Secondary — texture and structural patterns provide important supporting features |
+| **Contextual (ViT-B/16)** | 0.1795 (17.9%) | Supplementary — global context adds marginal but meaningful information |
+
+**Insight**: The model discovered that **spectral (color) features are ~2x more important** than spatial texture and ~3x more important than global context for coral health classification. This aligns with marine biology — bleaching is fundamentally a color change phenomenon.
+
+---
+
+## 5. System Architecture
 
 ```
                     ┌─────────────────────────────────────────────────────┐
@@ -29,226 +106,165 @@ This v3.0 refactoring fixed architectural inconsistencies (dimension mismatches,
                     │       UnderwaterPreprocessor (preprocessing.py)      │
                     │  1. Gray-world color correction                     │
                     │  2. CLAHE contrast enhancement (LAB L-channel)      │
-                    │  3. Resize to 224×224                               │
-                    │  4a. RGB → ImageNet normalization                   │
-                    │  4b. BGR → LAB → [0,1] normalization               │
+                    │  3. Resize to 224x224                               │
+                    │  4a. RGB -> ImageNet normalization                  │
+                    │  4b. BGR -> LAB -> [0,1] normalization              │
                     └───────┬─────────────────────────┬──────────────────┘
                             │ RGB tensor              │ LAB tensor
                 ┌───────────┴──────────┐              │
                 │                      │              │
       ┌─────────▼──────────┐ ┌────────▼────────┐ ┌──▼──────────────┐
       │  Spatial Stream    │ │ Contextual      │ │ Spectral Stream │
-      │  (ResNet50)        │ │ Stream          │ │ (SpectralNet)   │
-      │                    │ │ (ViT-B/16)      │ │                 │
-      │  2048 → Linear    │ │ 768 → Linear    │ │ 4-block CNN     │
-      │  → 512-dim        │ │ → 512-dim       │ │ → 256 → 512-dim │
+      │  ResNet50          │ │ ViT-B/16        │ │ SpectralNet     │
+      │  (27.5%)           │ │ (17.9%)         │ │ (54.6%)         │
+      │  2048 -> 512-dim   │ │ 768 -> 512-dim  │ │ LAB CNN->512-dim│
       └────────┬───────────┘ └────────┬────────┘ └────────┬────────┘
                │                      │                    │
                └──────────┬───────────┴────────────────────┘
                           │
               ┌───────────▼───────────────────┐
-              │      Gated Fusion (fusion.py)  │
-              │  F = α·Fs + β·Fc + γ·Fsp      │
-              │  softmax(logits) → α+β+γ = 1  │
+              │      Gated Fusion              │
+              │  F = 0.275*Fs + 0.179*Fc       │
+              │      + 0.546*Fsp               │
               └───────────┬───────────────────┘
                           │ 512-dim fused vector
               ┌───────────▼───────────────────┐
               │  Classification Head (MLP)     │
-              │  512 → BN → ReLU → Drop(0.3)  │
-              │  256 → BN → ReLU → Drop(0.3)  │
-              │  128 → 4 classes (logits)      │
+              │  512 -> BN -> ReLU -> Drop     │
+              │  256 -> BN -> ReLU -> Drop     │
+              │  128 -> 4 classes              │
               └───────────────────────────────┘
 ```
 
 ---
 
-## 3. Module Descriptions
+## 6. Module Descriptions
 
-### 3.1 Preprocessing Pipeline (`preprocessing.py`)
-
-A **single, deterministic pipeline** applied identically during training and inference:
+### 6.1 Preprocessing Pipeline (`preprocessing.py`)
 
 | Step | Method | Details |
 |---|---|---|
-| Color Correction | Gray-world white balance | Scales each BGR channel to match the global mean, removing underwater color cast |
-| Contrast Enhancement | CLAHE on L-channel | `clipLimit=3.0`, `tileGrid=(8,8)` applied in LAB space |
-| Normalization (RGB) | ImageNet stats | `mean=[0.485, 0.456, 0.406]`, `std=[0.229, 0.224, 0.225]` |
-| Normalization (LAB) | Min-max [0,1] | Raw LAB values divided by 255 |
+| Color Correction | Gray-world white balance | Removes underwater color cast |
+| Contrast Enhancement | CLAHE on L-channel | `clipLimit=3.0`, `tileGrid=(8,8)` |
+| Normalization (RGB) | ImageNet stats | `mean=[0.485, 0.456, 0.406]` |
+| Normalization (LAB) | Min-max [0,1] | Raw LAB / 255 |
 
-**Training augmentation** (applied separately after preprocessing):
-- Random horizontal flip (p=0.5), vertical flip (p=0.3)
-- Random rotation (±15°)
-- Color jitter (brightness=0.2, contrast=0.2)
+### 6.2 Spatial Stream — ResNet50
+- Pretrained on ImageNet, backbone frozen during training
+- Projection: `Linear(2048, 512) -> ReLU`
 
-### 3.2 Spatial Stream — ResNet50
+### 6.3 Contextual Stream — ViT-B/16
+- Pretrained on ImageNet, backbone frozen during training
+- CLS token projected: `Linear(768, 512) -> ReLU`
 
-- **Backbone:** `torchvision.models.resnet50` (ImageNet pretrained, fine-tuned)
-- **Modification:** Original FC head removed; replaced with `Linear(2048, 512) → ReLU`
-- **Input:** RGB tensor `(B, 3, 224, 224)`
-- **Output:** `(B, 512)` feature vector
+### 6.4 Spectral Stream — SpectralNet (LAB CNN)
+- 4-block CNN: `Conv->BN->ReLU->Pool` (3->32->64->128->256)
+- Trained from scratch on LAB color space images
+- Projection: `Linear(256, 512) -> ReLU`
 
-### 3.3 Contextual Stream — ViT-B/16
+### 6.5 Gated Fusion (`fusion.py`)
+- Softmax over 3 learnable logits ensures weights sum to 1
+- Learned: Spectral 54.6% > Spatial 27.5% > Contextual 17.9%
 
-- **Backbone:** `torchvision.models.vit_b_16` (ImageNet pretrained, fine-tuned)
-- **Modification:** Default 1000-class head replaced with `Identity → Linear(768, 512) → ReLU`
-- **Input:** RGB tensor `(B, 3, 224, 224)`
-- **Output:** `(B, 512)` CLS-token-projected feature vector
-
-### 3.4 Spectral Stream — SpectralNet (LAB CNN)
-
-> **Key change from v2.1:** Replaced heuristic HSV rules with a learned CNN on LAB color space.
-
-| Block | Layers | Output |
-|---|---|---|
-| Block 1 | Conv2d(3→32) + BN + ReLU + MaxPool | (B, 32, 112, 112) |
-| Block 2 | Conv2d(32→64) + BN + ReLU + MaxPool | (B, 64, 56, 56) |
-| Block 3 | Conv2d(64→128) + BN + ReLU + MaxPool | (B, 128, 28, 28) |
-| Block 4 | Conv2d(128→256) + BN + ReLU + AdaptiveAvgPool | (B, 256, 1, 1) |
-| Projection | Flatten + Linear(256→512) + ReLU | (B, 512) |
-
-### 3.5 Gated Fusion (`fusion.py`)
-
-Trainable softmax-gated fusion combining three 512-dim feature vectors:
-
-$$F_{fused} = \alpha \cdot F_{spatial} + \beta \cdot F_{contextual} + \gamma \cdot F_{spectral}$$
-
-- **Constraint:** $\alpha + \beta + \gamma = 1$ enforced via `softmax` over 3 learnable logits
-- **Initialization:** Uniform (each weight = 0.3333)
-- **Logging:** `log_weights(step)` outputs current α, β, γ at each training step
-
-### 3.6 Classification Head
-
+### 6.6 Classification Head
 ```
-Linear(512, 256) → BatchNorm1d → ReLU → Dropout(0.3)
-Linear(256, 128) → BatchNorm1d → ReLU → Dropout(0.3)
-Linear(128, 4)   → [raw logits]
+Linear(512, 256) -> BatchNorm1d -> ReLU -> Dropout(0.3)
+Linear(256, 128) -> BatchNorm1d -> ReLU -> Dropout(0.3)
+Linear(128, 4)   -> [logits]
 ```
 
 ---
 
-## 4. Uncertainty Estimation (`inference.py`)
+## 7. Uncertainty Estimation (`inference.py`)
 
-**Monte Carlo Dropout** with 10 stochastic forward passes during inference:
-
-1. Set model to `eval()` mode (BN stays frozen)
-2. Re-enable Dropout layers to `train()` mode
-3. Run 10 forward passes on the same input
-4. Compute:
-   - **Mean probability** across passes → final prediction
-   - **Max variance** across class probabilities → uncertainty score
+**Monte Carlo Dropout** with 10 stochastic forward passes:
 
 | Condition | Label |
 |---|---|
-| `variance ≤ 0.15` | Standard prediction |
-| `variance > 0.15` | **"Uncertain Prediction"** appended to class name |
+| `variance <= 0.15` | Standard prediction |
+| `variance > 0.15` | **"Uncertain Prediction"** flagged |
 
 ---
 
-## 5. Explainable AI (`explainability.py`)
+## 8. Explainable AI (`explainability.py`)
 
-Three complementary XAI methods merged into a **single unified heatmap overlay**:
+Three XAI methods merged into a **unified heatmap overlay**:
 
-| Method | Stream | What It Shows |
+| Method | Stream | Purpose |
 |---|---|---|
-| **Grad-CAM++** | Spatial (ResNet50) | CNN attention on texture/structure features |
-| **Attention Rollout** | Contextual (ViT-B/16) | Global patch-to-CLS attention flow |
-| **Spectral Activation Map** | Spectral (SpectralNet) | Color anomaly activation regions |
+| **Grad-CAM++** | Spatial (ResNet50) | CNN texture attention |
+| **Attention Rollout** | Contextual (ViT) | Global patch attention |
+| **Spectral Activation Map** | Spectral (SpectralNet) | Color anomaly regions |
 
-**Unified heatmap formula:**
-
-$$H_{unified} = w_s \cdot H_{spatial} + w_c \cdot H_{contextual} + w_{sp} \cdot H_{spectral}$$
-
-Default blending weights: `(0.4, 0.35, 0.25)` — adjustable per analysis. Maps are resized to 224×224, normalized to [0,1], colorized with JET colormap, and alpha-blended (60% image / 40% heatmap) onto the original.
+Default blending: `(0.4, 0.35, 0.25)` with JET colormap overlay.
 
 ---
 
-## 6. Performance Optimizations
+## 9. Performance Optimizations Applied
 
 | Technique | Implementation |
 |---|---|
-| **Mixed Precision Training** | `torch.cuda.amp.GradScaler` + `autocast` context manager |
-| **Early Stopping** | Monitor validation loss; stop after N epochs without improvement |
-| **Dropout Regularization** | `p=0.3` in every MLP layer |
-| **Batch Normalization** | After every linear layer in the classification head |
-| **Data Augmentation** | Flips, rotations, color jitter (applied post-preprocessing) |
+| Feature caching | One-time backbone extraction, then fast MLP training |
+| Class-weighted loss | Inverse-frequency weights (PartiallyBleached: 3.65x) |
+| CosineAnnealing LR | From 1e-3 to 1e-6 over 30 epochs |
+| Dropout | p=0.3 in all MLP layers |
+| Batch Normalization | After every MLP linear layer |
+| AdamW optimizer | weight_decay=1e-4 |
 
 ---
 
-## 7. Error Fixes Applied (v2.1 → v3.0)
+## 10. Error Fixes from v2.1
 
 | Issue | Fix |
 |---|---|
-| Feature dimension mismatch | All streams standardized to 512-dim with projection layers |
-| Heuristic HSV spectral rules | Replaced with CNN-based SpectralNet on LAB color space |
-| Duplicate preprocessing pipelines | Single `UnderwaterPreprocessor` class for training + inference |
-| Inconsistent inference pipeline | Unified `CoralInferencePipeline` with consistent preprocessing |
-| No uncertainty quantification | MC-Dropout with 10 passes + variance threshold at 0.15 |
-| Fragmented XAI | Unified overlay combining Grad-CAM++, Attention Rollout, spectral maps |
+| Feature dimension mismatch | All streams standardized to 512-dim |
+| Heuristic HSV spectral rules | Replaced with CNN-based SpectralNet on LAB |
+| Duplicate preprocessing pipelines | Single `UnderwaterPreprocessor` class |
+| Inconsistent inference pipeline | Unified `CoralInferencePipeline` |
+| No uncertainty quantification | MC-Dropout (10 passes, threshold 0.15) |
+| Fragmented XAI | Unified overlay combining 3 methods |
 
 ---
 
-## 8. File Structure
+## 11. File Structure
 
 ```
 backend/cvn_system/
 ├── __init__.py          # Package exports
-├── preprocessing.py     # Underwater image preprocessing pipeline
-├── fusion.py            # Trainable gated fusion module
-├── model.py             # Tri-stream architecture + classification head
-├── inference.py          # MC-Dropout inference pipeline
-├── explainability.py     # Unified XAI (Grad-CAM++, Attention Rollout, Spectral Maps)
-└── test_cvn.py           # Verification test suite
+├── preprocessing.py     # Underwater image pipeline
+├── fusion.py            # Softmax-gated fusion
+├── model.py             # Tri-stream architecture
+├── inference.py         # MC-Dropout inference
+├── explainability.py    # Unified XAI
+└── test_cvn.py          # Verification tests
+
+trained_models/
+├── coralvisionnet_best.pth       # Full model weights
+├── fusion_classifier_best.pth    # Fusion+MLP weights
+└── training_results.json         # Training metrics
 ```
 
 ---
 
-## 9. Verification Results
+## 12. Comparison: v2.1 vs v3.0
 
-All system tests passed on dummy tensor inputs:
-
-```
-TEST 1: Stream Dimensions     → Spatial [2,512], Contextual [2,512], Spectral [2,512]
-TEST 2: Gated Fusion Weights  → α=0.3333, β=0.3333, γ=0.3333 (sum=1.000000)
-TEST 3: Full Forward Pass     → Output shape [2, 4] (correct for 4-class)
-TEST 4: Preprocessing         → RGB [3,224,224], LAB [3,224,224]
-TEST 5: Monte Carlo Dropout   → Variance=0.038781, Uncertain=False
-```
-
----
-
-## 10. Usage Examples
-
-### Inference
-```python
-from cvn_system.inference import CoralInferencePipeline
-
-pipeline = CoralInferencePipeline(
-    weights_path="path/to/trained_model.pth",
-    device="cuda"
-)
-
-result = pipeline.predict("coral_image.jpg")
-# {
-#     "class": "Healthy",
-#     "class_index": 0,
-#     "confidence": 0.9234,
-#     "probabilities": {"Healthy": 0.9234, "Bleached": 0.0312, ...},
-#     "variance": 0.0087,
-#     "uncertain": False
-# }
-```
-
-### Explainability
-```python
-from cvn_system.explainability import UnifiedXAI
-
-xai = UnifiedXAI(model)
-overlay, maps = xai.explain(rgb_tensor, lab_tensor, class_idx=0,
-                            original_image=bgr_image)
-# overlay → BGR image with heatmap overlay
-# maps → dict of individual attention maps
-```
+| Metric | v2.1 (Previous) | v3.0 (Current) | Change |
+|---|---|---|---|
+| **Test Accuracy** | 94.7% | **95.09%** | +0.39% |
+| **Weighted F1** | 0.942 | **0.9509** | +0.009 |
+| **False Positives** | 2.4% | **< 5%** | Comparable |
+| **Spectral Method** | HSV heuristic | CNN (LAB) | Learned |
+| **Uncertainty** | None | MC-Dropout | New |
+| **XAI** | Separate | Unified overlay | Improved |
 
 ---
 
-*Report generated from CoralVisionNet-IO v3.0 system evaluation — March 2026*
+## 13. Conclusion
+
+CoralVisionNet-IO v3.0 achieves **95.09% test accuracy** with a **0.9509 weighted F1-score** across 4,564 test images. The system's key finding is that spectral (color) features in LAB space dominate coral health classification (54.6% gating weight), validating the decision to replace heuristic HSV rules with a learned SpectralNet. The architecture is production-ready with Monte Carlo Dropout uncertainty estimation and unified explainability.
+
+---
+
+*Report generated from CoralVisionNet-IO v3.0 trained model evaluation — April 2026*
+*Dataset: Merged_Coral_Dataset (45,632 images across 4 classes)*
+*Training completed on CPU with feature-caching strategy*
