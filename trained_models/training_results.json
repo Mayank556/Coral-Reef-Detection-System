@@ -1,0 +1,37 @@
+{
+  "test_accuracy": 95.09,
+  "test_f1": 0.9509,
+  "best_val_acc": 95.16,
+  "gating_weights": {
+    "alpha_spatial": 0.27507439255714417,
+    "beta_contextual": 0.17945913970470428,
+    "gamma_spectral": 0.5454664826393127
+  },
+  "confusion_matrix": [
+    [
+      1844,
+      18,
+      76,
+      4
+    ],
+    [
+      13,
+      702,
+      12,
+      0
+    ],
+    [
+      72,
+      26,
+      1756,
+      2
+    ],
+    [
+      1,
+      0,
+      0,
+      38
+    ]
+  ],
+  "classification_report": "                   precision    recall  f1-score   support\n\n         Bleached     0.9554    0.9495    0.9525      1942\n             Dead     0.9410    0.9656    0.9532       727\n          Healthy     0.9523    0.9461    0.9492      1856\nPartiallyBleached     0.8636    0.9744    0.9157        39\n\n         accuracy                         0.9509      4564\n        macro avg     0.9281    0.9589    0.9426      4564\n     weighted avg     0.9511    0.9509    0.9509      4564\n"
+}
